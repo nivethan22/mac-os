@@ -1,0 +1,46 @@
+name: Setup macOS Intel with GetScreenMe Remote Access
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  setup:
+    runs-on: macos-15-intel  # macOS Intel runner
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v2
+
+    - name: Install GetScreenMe for remote access
+      run: |
+        # Install required dependencies
+        sudo softwareupdate --install-rosetta --agree-to-license  # Needed for certain tools on macOS
+        
+        # Install GetScreenMe (bash script provided by GetScreenMe)
+        curl -fsSL https://getscreen.me/getscreenme.sh | sudo bash
+
+        # Start GetScreenMe service
+        sudo systemctl enable getscreenme
+        sudo systemctl start getscreenme
+
+    - name: Set up macOS for remote access via GetScreenMe
+      run: |
+        # Set up the desktop environment (optional: can use the default macOS environment)
+        # Enable access for GetScreenMe (make sure it's running)
+        sudo systemctl restart getscreenme
+
+    - name: GetScreenMe Authentication (Manual Step)
+      run: |
+        echo "Now, follow these steps to authenticate with GetScreenMe:"
+        echo "1. Open GetScreenMe in a browser."
+        echo "2. Use the generated code to authenticate your session."
+        echo "3. After authentication, connect to your macOS environment via the browser using the code."
+
+    - name: Final Message
+      run: |
+        echo "Setup complete. You can now access your macOS Intel runner via GetScreenMe."
