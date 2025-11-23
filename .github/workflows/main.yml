@@ -1,46 +1,76 @@
-name: Setup macOS Intel with GetScreenMe Remote Access
+name: macOS ZeroTier VNC
 
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
+  workflow_dispatch:
+    inputs:
+      zerotier_network_id:
+        description: 'ZeroTier Network ID:'
+        required: true
+        default: 'd3ecf5726d2f04a6'
+      vnc_password:
+        description: 'VNC Password (max 8 chars):'
+        required: false
+        default: '123456'
 
 jobs:
-  setup:
-    runs-on: macos-15-intel  # macOS Intel runner
+  macos_vnc_setup:
+    runs-on: macos-14 # Uses Apple Silicon (M1) runner
+    timeout-minutes: 360
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v2
-
-    - name: Install GetScreenMe for remote access
+    - name: 1. 🌐 Install & Join ZeroTier
+      env:
+        ZT_NET_ID: ${{ inputs.zerotier_network_id }}
       run: |
-        # Install required dependencies
-        sudo softwareupdate --install-rosetta --agree-to-license  # Needed for certain tools on macOS
+        echo "Installing ZeroTier..."
+        curl -s https://install.zerotier.com | sudo bash
+
+        echo "Waiting for service to initialize..."
+        sleep 5
+
+        echo "Joining Network: $ZT_NET_ID"
+        sudo zerotier-cli join $ZT_NET_ID
         
-        # Install GetScreenMe (bash script provided by GetScreenMe)
-        curl -fsSL https://getscreen.me/getscreenme.sh | sudo bash
+        # Get Node ID to help you find it in the dashboard
+        NODE_ID=$(sudo zerotier-cli info | cut -d' ' -f3)
+        
+        echo "----------------------------------------------------------------"
+        echo "⚠️  ACTION REQUIRED: AUTHORIZE MEMBER ON ZEROTIER"
+        echo "----------------------------------------------------------------"
+        echo "1. Go to https://my.zerotier.com/"
+        echo "2. Find the new member with Node ID: $NODE_ID"
+        echo "3. Click the checkbox to Auth/Authorize it."
+        echo "4. Wait for the 'Managed IP' to appear."
+        echo "----------------------------------------------------------------"
 
-        # Start GetScreenMe service
-        sudo systemctl enable getscreenme
-        sudo systemctl start getscreenme
-
-    - name: Set up macOS for remote access via GetScreenMe
+    - name: 2. ⚙️ Configure VNC (Apple Screen Sharing)
+      env:
+        VNC_PASS: ${{ inputs.vnc_password }}
       run: |
-        # Set up the desktop environment (optional: can use the default macOS environment)
-        # Enable access for GetScreenMe (make sure it's running)
-        sudo systemctl restart getscreenme
+        echo "Enabling Apple Remote Desktop (VNC)..."
+        
+        # Enable the built-in VNC server with legacy password support
+        sudo /System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/Resources/kickstart \
+          -activate -configure -access -on \
+          -clientopts -setvnclegacy -vnclegacy yes \
+          -clientopts -setvncpw -vncpw $VNC_PASS \
+          -restart -agent -privs -all
+          
+        echo "✅ VNC Server Running."
 
-    - name: GetScreenMe Authentication (Manual Step)
+    - name: 3. 🚀 Ready to Connect
       run: |
-        echo "Now, follow these steps to authenticate with GetScreenMe:"
-        echo "1. Open GetScreenMe in a browser."
-        echo "2. Use the generated code to authenticate your session."
-        echo "3. After authentication, connect to your macOS environment via the browser using the code."
-
-    - name: Final Message
-      run: |
-        echo "Setup complete. You can now access your macOS Intel runner via GetScreenMe."
+        NODE_ID=$(sudo zerotier-cli info | cut -d' ' -f3)
+        
+        echo "----------------------------------------------------------------"
+        echo "🍏 macOS RUNNING"
+        echo "----------------------------------------------------------------"
+        echo "1. Ensure you authorized Node ID: $NODE_ID on ZeroTier."
+        echo "2. Look at the 'Managed IP' for this node on the ZeroTier dashboard."
+        echo "3. Open your VNC Viewer (RealVNC/TigerVNC)."
+        echo "4. Connect to that IP address."
+        echo "5. Password: ${{ inputs.vnc_password }}"
+        echo "----------------------------------------------------------------"
+        
+        # Keep alive loop
+        while true; do sleep 60; done
